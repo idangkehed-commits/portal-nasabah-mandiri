@@ -20,7 +20,6 @@ let isSyncing = false;
 
 const STORAGE_KEY = 'portal_nasabah_mandiri_pipeline_v3_20261110';
 const VISIT_STORAGE_KEY = 'portal_mandiri_visits_v2';
-const CLOUD_SYNC_URL = 'https://api.restful-api.dev/objects/ff808181a09d98f701a130130a5a4916';
 
 // ================= INITIALIZATION =================
 document.addEventListener('DOMContentLoaded', () => {

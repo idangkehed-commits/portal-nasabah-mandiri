@@ -6,20 +6,20 @@ Aplikasi web modern, cepat, dan nyaman untuk mencari dan memeriksa data kelayaka
 
 ---
 
-## 🌐 Deploy Sebagai Static Site di Render.com (24 Jam Nonstop Tanpa Sleep)
+## 🌐 Deploy di Render.com (Node Web Service)
 
-Aplikasi ini sudah diatur dalam format **Static Site di Render.com**, yang memiliki keunggulan:
-- ⚡ **Aktif 24 Jam Nonstop**: Dihosting di Global CDN Render, **tidak akan pernah mati/sleep**.
-- 🚀 **Buka Web Instan (0 Detik Delay)**: Tidak ada waktu tunggu loading spin-down.
-- 🛡️ **100% Gratis Selamanya**: Tanpa batas kuota jam server.
+Aplikasi ini di-deploy sebagai **Node web service di Render.com** (`render.yaml` mendefinisikan 2 web service Node, `package.json` menunjuk `main: server.js`, dijalankan dengan `node server.js` dan endpoint health check `/health`) — bukan static site. Catatan soal batasan free tier Render:
+- 💤 **Bisa sleep saat idle**: Render free tier mematikan service yang tidak diakses ~15 menit. Server ini melakukan self-ping ke `/health` setiap 13 menit untuk mengurangi sleep, tapi akses pertama setelah service tertidur tetap bisa lambat (cold start).
+- 🆓 **Gratis dalam kuota free tier**: 750 jam/bulan per service — bukan tanpa batas. Melebihi kuota atau memakai plan berbayar di luar itu akan dikenakan biaya sesuai harga Render.
+- 🚀 **Buka web bisa ada delay**: kalau service sedang sleep, pemuatan pertama butuh waktu sampai service bangun kembali.
 
 ### 🚀 Cara Deploy (Cukup 1 Klik):
 1. Klik tombol **Deploy to Render** di atas, atau buka tautan:  
    👉 **[https://render.com/deploy?repo=https://github.com/idangkehed-commits/portal-nasabah-mandiri](https://render.com/deploy?repo=https://github.com/idangkehed-commits/portal-nasabah-mandiri)**
 2. Login ke akun Render Anda.
 3. Klik tombol **"Apply"**.
-4. Tunggu sekitar 15–30 detik sampai statusnya berwarna hijau **`Live`**.
-5. Anda langsung mendapatkan URL web resmi yang aktif 24 jam nonstop!
+4. Tunggu sampai statusnya berwarna hijau **`Live`** (deploy pertama bisa memakan waktu beberapa menit).
+5. Anda langsung mendapatkan URL web resmi!
 
 ---
 
@@ -59,8 +59,8 @@ Aplikasi ini sudah diatur dalam format **Static Site di Render.com**, yang memil
 ## 💻 Menjalankan di Komputer Lokal
 
 Jika sedang offline tanpa internet:
-- **Cara Langsung**: Klik dua kali file [**`buka_portal.bat`**](file:///c:/Users/ACER%20NITRO/Documents/antigravity/jolly-goodall/portal-nasabah/buka_portal.bat) (atau buka file `index.html` di browser).
-- **Via Local Server**: Klik dua kali file [**`jalankan_server.bat`**](file:///c:/Users/ACER%20NITRO/Documents/antigravity/jolly-goodall/portal-nasabah/jalankan_server.bat) untuk akses lewat HP dalam satu jaringan WiFi.
+- **Cara Langsung**: Klik dua kali file `buka_portal.bat` (atau buka file `index.html` di browser).
+- **Via Local Server**: Klik dua kali file `jalankan_server.bat` untuk akses lewat HP dalam satu jaringan WiFi.
 
 
 ## Impor laporan tagihan mentah
