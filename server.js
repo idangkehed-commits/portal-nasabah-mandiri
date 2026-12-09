@@ -1,5 +1,5 @@
 const sharedApi = require('./shared-database.cjs')();
-const authenticatorGate = require('./authenticator-gate.cjs')();
+const passwordGate = require('./password-gate.cjs')();
 const securityGuard = require('./security-guard.cjs')(__dirname, 'public');
 const http = require('http');
 const https = require('https');
@@ -51,14 +51,14 @@ function isBlockedPath(urlPath, req) {
   if (!isCloudDeploy && isLocalhost) {
     return false;
   }
-  if (req?.securityTotpVerified && /^\/data_(?:leads|tagihan|booking)\.js$/i.test(urlPath)) return false;
+  if (req?.securityVerified && /^\/data_(?:leads|tagihan|booking)\.js$/i.test(urlPath)) return false;
   return BLOCKED_PATTERNS.some((pattern) => pattern.test(urlPath));
 }
 
 const server = http.createServer((req, res) => {
-  if (authenticatorGate(req, res)) return;
+  if (passwordGate(req, res)) return;
   if (sharedApi(req, res)) return;
-  if (req.securityTotpVerified && req.portalRole === 'viewer') {
+  if (req.securityVerified && req.portalRole === 'viewer') {
     const route = (req.url || '/').split('?')[0];
     if (!['/', '/index.html', '/viewer.html', '/viewer.js', '/icon.svg', '/ksm.html', '/ksm-export.js', '/lib/html2pdf.bundle.min.js', '/lib/jszip.min.js', '/akad.html', '/mandiri_logo.png'].includes(route) || !['GET','HEAD'].includes(req.method)) {
       res.writeHead(403, {'Content-Type':'text/plain; charset=utf-8'});res.end('Akses hanya untuk melihat data.');return;
@@ -130,12 +130,12 @@ const server = http.createServer((req, res) => {
           res.end('404 Not Found');
         } else {
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-          res.end(req.securityTotpVerified ? authorizePage(fallback) : fallback, 'utf-8');
+          res.end(req.securityVerified ? authorizePage(fallback) : fallback, 'utf-8');
         }
       });
     } else {
       res.writeHead(200, { 'Content-Type': contentType });
-      res.end(req.securityTotpVerified && ext === '.html' ? authorizePage(content) : content, 'utf-8');
+      res.end(req.securityVerified && ext === '.html' ? authorizePage(content) : content, 'utf-8');
     }
   });
 });

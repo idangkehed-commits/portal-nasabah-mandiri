@@ -23,7 +23,7 @@ module.exports=function sharedDatabase(env=process.env,injectedPool){
  return function api(req,res){
   if(ksmApi(req,res))return true;
   const route=(req.url||'').split('?')[0];if(!route.startsWith('/api/portal/'))return false;
-  if(!req.securityTotpVerified){json(res,401,{error:'Silakan login.'});return true;}
+  if(!req.securityVerified){json(res,401,{error:'Silakan login.'});return true;}
   const role=req.portalRole||'viewer';
   if(req.method==='GET'&&route==='/api/portal/session'){json(res,200,{role,build:buildId});return true;}
   if(req.method==='GET'&&route==='/api/portal/build'){json(res,200,{build:buildId});return true;}

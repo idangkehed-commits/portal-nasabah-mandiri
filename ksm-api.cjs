@@ -8,7 +8,7 @@ module.exports=function ksmApi(getPool){let ready;const signatures=require('./ks
  async function db(){const p=await getPool();if(!ready)ready=p.query('CREATE TABLE IF NOT EXISTS portal_ksm_leads (id INTEGER PRIMARY KEY CHECK(id=1), version BIGINT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), payload JSONB NOT NULL)').catch(e=>{ready=null;throw e;});await ready;return p;}
  const json=(res,s,data)=>{res.writeHead(s,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
  return function(req,res){if(signatures(req,res))return true;if((req.url||'').split('?')[0]!=='/api/portal/ksm-leads')return false;
- if(!req.securityTotpVerified){json(res,401,{error:'Silakan login.'});return true;}
+ if(!req.securityVerified){json(res,401,{error:'Silakan login.'});return true;}
  if(req.method==='GET'){(async()=>{try{const r=await(await db()).query('SELECT version,updated_at,payload FROM portal_ksm_leads WHERE id=1');const row=r.rows[0];json(res,200,{version:String(row?.version||0),updatedAt:row?.updated_at||null,leads:row?.payload?.leads||[]});}catch{json(res,503,{error:'Leads KSM belum tersedia. Coba muat ulang.'});}})();return true;}
  if(req.method!=='PUT'||req.portalRole!=='admin'){json(res,403,{error:'Hanya admin dapat memperbarui Leads KSM.'});return true;}
  let origin;try{origin=new URL(req.headers.origin||'').host;}catch{}if(origin!==req.headers.host||!(req.headers['content-type']||'').startsWith('application/json')||!/^\d+$/.test(req.headers['if-match']||'')){json(res,403,{error:'Permintaan ditolak.'});return true;}

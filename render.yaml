@@ -11,7 +11,7 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: ACCESS_TOTP_SECRET
+      - key: ACCESS_PASSWORD
         sync: false
 
   - type: web
@@ -26,8 +26,8 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: ACCESS_TOTP_SECRET
+      - key: ACCESS_PASSWORD
         fromService:
           name: portal-nasabah-kredit
           type: web
-          envVarKey: ACCESS_TOTP_SECRET
+          envVarKey: ACCESS_PASSWORD
