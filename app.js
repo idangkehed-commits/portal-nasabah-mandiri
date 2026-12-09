@@ -37,6 +37,8 @@ document.addEventListener('DOMContentLoaded', () => {
   updateTagihanUI();
   updateTagihanTabBadge();
   updateBookingTabBadge();
+  const initialTab = (window.location.hash || '').replace('#', '');
+  if (['tagihan', 'booking'].includes(initialTab)) switchMainTab(initialTab);
 });
 
 // ================= STORAGE & SYNC FUNCTIONS =================
@@ -155,9 +157,12 @@ function cleanPhone(phone) {
 
 function formatPhoneDisplay(phone) {
   if (!phone || phone === '0' || phone === 'NULL') return 'Tidak Ada';
-  let str = String(phone).trim();
-  if (str.startsWith('62')) {
+  let str = String(phone).replace(/[^0-9]/g, '');
+  if (!str || str === '0') return 'Tidak Ada';
+  if (str.startsWith('62') && str.length >= 11) {
     str = '0' + str.substring(2);
+  } else if (str.startsWith('8') && str.length >= 9 && str.length <= 13) {
+    str = '0' + str;
   }
   return str.replace(/(\d{4})(\d{4})(\d+)/, '$1-$2-$3');
 }
@@ -361,6 +366,20 @@ function renderContent() {
   const filtered = getFilteredData();
   const totalFiltered = filtered.length;
 
+  const loadingEl = document.getElementById('loadingDataState');
+  if (dbNasabah.length === 0 && window.__portalDataLoading) {
+    if (loadingEl) loadingEl.classList.remove('hidden');
+    document.getElementById('emptyDataState').classList.add('hidden');
+    document.getElementById('noMatchSearchState').classList.add('hidden');
+    document.getElementById('cardsViewContainer').classList.add('hidden');
+    document.getElementById('tableViewContainer').classList.add('hidden');
+    document.getElementById('cardsPaginationContainer').classList.add('hidden');
+    document.getElementById('resultsHeading').textContent = 'Memuat Data';
+    document.getElementById('badgeResultCount').textContent = 'memuat...';
+    return;
+  }
+  if (loadingEl) loadingEl.classList.add('hidden');
+
   if (dbNasabah.length === 0) {
     document.getElementById('emptyDataState').classList.remove('hidden');
     document.getElementById('noMatchSearchState').classList.add('hidden');
@@ -376,7 +395,13 @@ function renderContent() {
 
   if (totalFiltered === 0) {
     document.getElementById('noMatchSearchState').classList.remove('hidden');
-    document.getElementById('searchedKeyword').textContent = currentSearch || 'Filter Terpilih';
+    const noMatchMsg = document.getElementById('noMatchMessage');
+    if (currentSearch) {
+      if (noMatchMsg) noMatchMsg.innerHTML = 'Tidak ditemukan nasabah dengan kata kunci "<span id="searchedKeyword" class="font-semibold text-slate-700"></span>".';
+      document.getElementById('searchedKeyword').textContent = currentSearch;
+    } else if (noMatchMsg) {
+      noMatchMsg.textContent = 'Tidak ada nasabah yang cocok dengan filter yang aktif.';
+    }
     document.getElementById('cardsViewContainer').classList.add('hidden');
     document.getElementById('tableViewContainer').classList.add('hidden');
     document.getElementById('cardsPaginationContainer').classList.add('hidden');
@@ -1612,7 +1637,7 @@ function exportDatabaseToExcel() {
   const exportList = sourceList.map((item) => ({
     'No CIF': item.cifno || '-',
     'Nama Nasabah': item.nama || '-',
-    'No Telfon': formatPhoneExport(item.hp),
+    'No Telepon': formatPhoneExport(item.hp),
     'Alamat Lengkap': formatAlamatLengkapExport(item),
     'Rekening': getRekeningNasabah(item) || '-',
     'Status Eligible': formatStatusEligibleExport(item)
@@ -1622,7 +1647,7 @@ function exportDatabaseToExcel() {
   ws['!cols'] = [
     { wch: 16 }, // No CIF
     { wch: 28 }, // Nama Nasabah
-    { wch: 18 }, // No Telfon
+    { wch: 18 }, // No Telepon
     { wch: 52 }, // Alamat Lengkap
     { wch: 32 }, // Rekening
     { wch: 65 }  // Status Eligible
@@ -2120,8 +2145,11 @@ function switchMainTab(tab) {
   const headerActionsTagihan = document.getElementById('headerActionsTagihan');
   const headerActionsBooking = document.getElementById('headerActionsBooking');
 
-  const activeBtnClass = 'flex items-center space-x-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-sm bg-white text-mandiri-navy shrink-0';
-  const inactiveBtnClass = 'flex items-center space-x-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all text-blue-200 hover:text-white hover:bg-white/10 shrink-0';
+  const activeBtnClass = 'sidebar-link is-active';
+  const inactiveBtnClass = 'sidebar-link';
+  if (window.history && window.location.hash !== '#' + tab) {
+    window.history.replaceState(null, '', '#' + tab);
+  }
 
   [['pipeline', tabBtnPipeline], ['tagihan', tabBtnTagihan], ['booking', tabBtnBooking]].forEach(([name, button]) => { if (button) button.setAttribute('aria-pressed', String(tab === name)); });
 
@@ -2247,6 +2275,21 @@ function populateTagihanPetugasDropdown() {
 }
 
 // ================= TAGIHAN UI UPDATE & FILTERING =================
+// Wajib bayar tampilan: tunggakan bila ada, selain itu angsuran berjalan.
+// (totalKewajiban tersimpan = tunggakan, jadi Rp0 untuk rekening lancar;
+//  label saldo cukup harus dibandingkan ke kewajiban yang sebenarnya.)
+function tagihanWajibBayar(item) {
+  const tunggakan = Number(item && item.tunggakan) || 0;
+  if (tunggakan > 0) return tunggakan;
+  return Number(item && item.angsuran) || 0;
+}
+function tagihanSaldoCukup(item) {
+  return (Number(item && item.saldoAgf) || 0) >= tagihanWajibBayar(item);
+}
+function tagihanKurangSaldo(item) {
+  return Math.max(0, tagihanWajibBayar(item) - (Number(item && item.saldoAgf) || 0));
+}
+
 function updateTagihanUI() {
   updateTagihanTabBadge();
 
@@ -2261,13 +2304,14 @@ function updateTagihanUI() {
   let kol1Count = 0;
   let kol2Count = 0;
   let kol3Count = 0;
+  let kol4Count = 0;
   let kol5Count = 0;
 
   branchRows.forEach(item => {
     totalBade += Number(item.bakiDebet) || 0;
     totalAngsuran += Number(item.angsuran) || 0;
     totalTunggakan += Number(item.tunggakan) || 0;
-    if (item.saldoCukup) {
+    if (tagihanSaldoCukup(item)) {
       saldoCukupCount++;
     } else {
       saldoKurangCount++;
@@ -2277,6 +2321,7 @@ function updateTagihanUI() {
     if (kolStr.startsWith('1')) kol1Count++;
     else if (kolStr.startsWith('2')) kol2Count++;
     else if (kolStr.startsWith('3')) kol3Count++;
+    else if (kolStr.startsWith('4')) kol4Count++;
     else if (kolStr.startsWith('5')) kol5Count++;
   });
 
@@ -2306,6 +2351,8 @@ function updateTagihanUI() {
   if (elBadgeKol2) elBadgeKol2.textContent = kol2Count;
   const elBadgeKol3 = document.getElementById('badgeKol3Count');
   if (elBadgeKol3) elBadgeKol3.textContent = kol3Count;
+  const elBadgeKol4 = document.getElementById('badgeKol4Count');
+  if (elBadgeKol4) elBadgeKol4.textContent = kol4Count;
   const elBadgeKol5 = document.getElementById('badgeKol5Count');
   if (elBadgeKol5) elBadgeKol5.textContent = kol5Count;
 
@@ -2352,9 +2399,9 @@ function updateTagihanUI() {
 
     // Saldo Filter
     if (currentTagihanFilterSaldo === 'kurang') {
-      if (item.saldoCukup) return false;
+      if (tagihanSaldoCukup(item)) return false;
     } else if (currentTagihanFilterSaldo === 'cukup') {
-      if (!item.saldoCukup) return false;
+      if (!tagihanSaldoCukup(item)) return false;
     } else if (currentTagihanFilterSaldo === 'nol') {
       if (Number(item.saldoAgf) >= 25000) return false;
     }
@@ -2427,6 +2474,7 @@ function updateKolPillStyles() {
     '1': document.getElementById('pillKol1'),
     '2': document.getElementById('pillKol2'),
     '3': document.getElementById('pillKol3'),
+    '4': document.getElementById('pillKol4'),
     '5': document.getElementById('pillKol5')
   };
 
@@ -2556,6 +2604,9 @@ function renderTagihanCards(items) {
     } else if (kolStr.startsWith('3')) {
       kolBadgeClass = 'bg-orange-100 text-orange-900 border-orange-300';
       kolLabel = `Kol 3 (Kurang Lancar)`;
+    } else if (kolStr.startsWith('4')) {
+      kolBadgeClass = 'bg-red-50 text-red-800 border-red-200';
+      kolLabel = `Kol 4 (Diragukan)`;
     } else if (kolStr.startsWith('5')) {
       kolBadgeClass = 'bg-red-100 text-red-900 border-red-300';
       kolLabel = `Kol 5 (Macet)`;
@@ -2563,7 +2614,7 @@ function renderTagihanCards(items) {
 
     // Saldo AGF alert
     let saldoBoxHtml = '';
-    if (item.saldoCukup) {
+    if (tagihanSaldoCukup(item)) {
       saldoBoxHtml = `
         <div class="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-emerald-800 flex items-center justify-between text-xs">
           <span class="flex items-center"><i class="fa-solid fa-circle-check text-emerald-600 mr-1.5"></i> Saldo AGF Cukup</span>
@@ -2575,11 +2626,11 @@ function renderTagihanCards(items) {
         <div class="p-2.5 rounded-xl bg-amber-50/80 border border-amber-300 text-amber-900 text-xs">
           <div class="flex items-center justify-between font-bold">
             <span class="flex items-center"><i class="fa-solid fa-triangle-exclamation text-amber-600 mr-1.5"></i> Saldo Kurang:</span>
-            <span class="text-red-700 font-black">- Rp ${Number(item.kurangSaldo).toLocaleString('id-ID')}</span>
+            <span class="text-red-700 font-black">- Rp ${tagihanKurangSaldo(item).toLocaleString('id-ID')}</span>
           </div>
           <div class="text-[11px] text-slate-600 mt-1 flex items-center justify-between">
             <span>Saldo saat ini: <strong>${formatRupiah(item.saldoAgf)}</strong></span>
-            <span>Tagihan: <strong>${formatRupiah(item.totalKewajiban)}</strong></span>
+            <span>Wajib bayar: <strong>${formatRupiah(tagihanWajibBayar(item))}</strong></span>
           </div>
         </div>
       `;
@@ -2643,7 +2694,7 @@ function renderTagihanCards(items) {
             </div>
             <div>
               <span class="text-[10px] text-slate-500 block">Hari Tunggakan (HT)</span>
-              <strong class="${item.ht > 0 ? 'text-red-700 font-black' : 'text-slate-800'} text-xs">${escapeHtml(item.ht)} Hari</strong>
+              <strong class="${item.ht > 0 ? 'text-red-700 font-black' : 'text-slate-800'} text-xs">${Number(item.ht) || 0} Hari</strong>
             </div>
           </div>
 
@@ -2727,9 +2778,9 @@ function renderTagihanTable(items, start) {
     else if (kolStr.startsWith('3')) kolBadgeClass = 'bg-orange-100 text-orange-900';
     else if (kolStr.startsWith('5')) kolBadgeClass = 'bg-red-100 text-red-900';
 
-    let saldoBadge = item.saldoCukup
+    let saldoBadge = tagihanSaldoCukup(item)
       ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Cukup</span>`
-      : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800" title="Kurang Rp ${Number(item.kurangSaldo).toLocaleString('id-ID')}">Kurang</span>`;
+      : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800" title="Kurang Rp ${tagihanKurangSaldo(item).toLocaleString('id-ID')} dari wajib bayar ${formatRupiah(tagihanWajibBayar(item))}">Kurang</span>`;
 
     let followupBadge = '';
     if (followup.status === 'sudah_bayar') {
@@ -2772,7 +2823,7 @@ function renderTagihanTable(items, start) {
           <span class="px-2 py-0.5 rounded text-[10px] font-extrabold ${kolBadgeClass}">
             Kol ${escapeHtml(item.kol)}
           </span>
-          <div class="text-[10px] text-slate-400 mt-0.5">HT: ${escapeHtml(item.ht)} hr</div>
+          <div class="text-[10px] text-slate-400 mt-0.5">HT: ${Number(item.ht) || 0} hari</div>
         </td>
         <td class="p-3 font-semibold text-slate-800 text-center">Tgl ${escapeHtml(item.jt)}</td>
         <td class="p-3 font-bold text-slate-800">${formatRupiah(item.angsuran)}</td>
@@ -2882,7 +2933,7 @@ function openDetailTagihan(id) {
 
   const kolStr = String(item.kol || '').toUpperCase();
   if (kolBadge) {
-    kolBadge.textContent = `Kol ${item.kol} (${kolStr.startsWith('1') ? 'Lancar' : kolStr.startsWith('2') ? 'DPK' : kolStr.startsWith('3') ? 'Kurang Lancar' : 'Macet'})`;
+    kolBadge.textContent = `Kol ${item.kol} (${kolStr.startsWith('1') ? 'Lancar' : kolStr.startsWith('2') ? 'DPK' : kolStr.startsWith('3') ? 'Kurang Lancar' : kolStr.startsWith('4') ? 'Diragukan' : 'Macet'})`;
     if (kolStr.startsWith('1')) {
       kolBadge.className = 'px-3 py-1 rounded-full text-xs font-black uppercase bg-emerald-100 text-emerald-800 border border-emerald-300';
       if (banner) banner.className = 'p-4 rounded-2xl border border-emerald-200 bg-emerald-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3';
@@ -2904,7 +2955,7 @@ function openDetailTagihan(id) {
 
   const elHT = document.getElementById('modalDetailTagihanHT');
   if (elHT) {
-    elHT.textContent = `${item.ht} Hari`;
+    elHT.textContent = `${Number(item.ht) || 0} Hari`;
     elHT.className = item.ht > 0 ? 'text-base font-extrabold text-red-700' : 'text-base font-extrabold text-slate-800';
   }
 
@@ -2916,7 +2967,7 @@ function openDetailTagihan(id) {
   if (elTunggakan) elTunggakan.textContent = formatRupiah(item.tunggakan);
 
   const elTotalKewajiban = document.getElementById('modalDetailTagihanTotalKewajiban');
-  if (elTotalKewajiban) elTotalKewajiban.textContent = formatRupiah(item.totalKewajiban);
+  if (elTotalKewajiban) elTotalKewajiban.textContent = formatRupiah(tagihanWajibBayar(item));
 
   for (const [suffix, key] of [['Pokok','tunggakanPokok'],['Bunga','tunggakanBunga'],['Denda','tunggakanDenda']]) {
     const field = document.getElementById('modalDetailTagihan' + suffix);
@@ -2932,7 +2983,7 @@ function openDetailTagihan(id) {
   if (elSaldoAgf) elSaldoAgf.textContent = formatRupiah(item.saldoAgf);
 
   const agfNote = document.getElementById('modalDetailTagihanAgfNote');
-  if (item.saldoCukup) {
+  if (tagihanSaldoCukup(item)) {
     if (agfBox) agfBox.className = 'p-4 rounded-2xl border border-emerald-300 bg-emerald-50/50';
     if (agfBadge) {
       agfBadge.textContent = 'Saldo Cukup';
@@ -2940,7 +2991,7 @@ function openDetailTagihan(id) {
     }
     if (agfNote) {
       agfNote.className = 'p-2.5 rounded-xl text-xs font-semibold bg-emerald-100 text-emerald-900 border border-emerald-200';
-      agfNote.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-600 mr-1.5"></i> Saldo tabungan nasabah mencukupi untuk autodebet angsuran bulan ini.`;
+      agfNote.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-600 mr-1.5"></i> Saldo tabungan mencukupi wajib bayar ${formatRupiah(tagihanWajibBayar(item))} untuk autodebet bulan ini.`;
     }
   } else {
     if (agfBox) agfBox.className = 'p-4 rounded-2xl border border-amber-300 bg-amber-50/60';
@@ -2950,7 +3001,7 @@ function openDetailTagihan(id) {
     }
     if (agfNote) {
       agfNote.className = 'p-2.5 rounded-xl text-xs font-semibold bg-red-50 text-red-900 border border-red-200';
-      agfNote.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-red-600 mr-1.5"></i> Saldo tabungan kurang <strong>Rp ${Number(item.kurangSaldo).toLocaleString('id-ID')}</strong>. Segera ingatkan nasabah untuk menyetor dana agar tidak gagal debet!`;
+      agfNote.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-red-600 mr-1.5"></i> Saldo tabungan belum cukup untuk wajib bayar ${formatRupiah(tagihanWajibBayar(item))}, kurang <strong>Rp ${tagihanKurangSaldo(item).toLocaleString('id-ID')}</strong>. Segera ingatkan nasabah untuk menyetor dana agar tidak gagal debet!`;
     }
   }
 
@@ -4086,6 +4137,12 @@ async function downloadAdvisDocx() {
   const activeItems = advisDebiturList.filter(item => (item.nama && item.nama.trim()) || (item.nominal && item.nominal > 0));
   if (activeItems.length === 0) {
     showToast('Masukkan minimal 1 data debitur untuk mencetak Advis LMAP!', 'warning');
+    switchAdvisModalTab('form');
+    return;
+  }
+  if (activeItems.some(item => !(item.nama && item.nama.trim()) || !(item.nominal > 0))) {
+    showToast('Setiap debitur Advis wajib diisi nama dan nominalnya (lebih dari Rp0).', 'warning');
+    switchAdvisModalTab('form');
     return;
   }
 
@@ -4221,6 +4278,12 @@ async function downloadAdvisPdf(pdfReceiver) {
   const activeItems = advisDebiturList.filter(item => (item.nama && item.nama.trim()) || (item.nominal && item.nominal > 0));
   if (activeItems.length === 0) {
     showToast('Masukkan minimal 1 data debitur untuk mencetak Advis LMAP!', 'warning');
+    switchAdvisModalTab('form');
+    return;
+  }
+  if (activeItems.some(item => !(item.nama && item.nama.trim()) || !(item.nominal > 0))) {
+    showToast('Setiap debitur Advis wajib diisi nama dan nominalnya (lebih dari Rp0).', 'warning');
+    switchAdvisModalTab('form');
     return;
   }
 
@@ -4346,6 +4409,12 @@ function printAdvisDocument() {
   const activeItems = advisDebiturList.filter(item => (item.nama && item.nama.trim()) || (item.nominal && item.nominal > 0));
   if (activeItems.length === 0) {
     showToast('Masukkan minimal 1 data debitur untuk mencetak Advis LMAP!', 'warning');
+    switchAdvisModalTab('form');
+    return;
+  }
+  if (activeItems.some(item => !(item.nama && item.nama.trim()) || !(item.nominal > 0))) {
+    showToast('Setiap debitur Advis wajib diisi nama dan nominalnya (lebih dari Rp0).', 'warning');
+    switchAdvisModalTab('form');
     return;
   }
 
@@ -4474,6 +4543,7 @@ function updateBookingDashboardStats() {
   let multiCount = 0;
   let kurCount = 0;
   let kumCount = 0;
+  let otherCount = 0;
 
   dbBooking.forEach(deb => {
     const facCount = (deb.fasilitas && deb.fasilitas.length) || 1;
@@ -4485,6 +4555,7 @@ function updateBookingDashboardStats() {
       const jk = (f.jenisKredit || '').toUpperCase();
       if (jk === 'KUR') kurCount++;
       else if (jk.startsWith('KUM')) kumCount++;
+      else otherCount++;
     });
   });
 
@@ -4511,6 +4582,9 @@ function updateBookingDashboardStats() {
 
   const elKum = document.getElementById('statBookingKumCount');
   if (elKum) elKum.textContent = kumCount.toLocaleString('id-ID');
+
+  const elOther = document.getElementById('statBookingOtherCount');
+  if (elOther) elOther.textContent = otherCount.toLocaleString('id-ID');
 }
 
 function getFilteredBookingData() {
@@ -4650,7 +4724,7 @@ function renderBookingCards(items) {
     const telpClean = (deb.telp || '').replace(/[^0-9]/g, '');
     let waButton = '';
     if (telpClean && telpClean.length >= 8) {
-      const waNumber = telpClean.startsWith('0') ? '62' + telpClean.slice(1) : telpClean;
+      const waNumber = cleanPhone(deb.telp);
       waButton = `
         <a href="https://wa.me/${waNumber}" target="_blank" onclick="event.stopPropagation()" class="text-emerald-600 hover:text-emerald-800 p-1.5 rounded-lg hover:bg-emerald-50 transition" title="Kirim WhatsApp">
           <i class="fa-brands fa-whatsapp text-sm"></i>
@@ -4729,7 +4803,7 @@ function renderBookingCards(items) {
         <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between">
           <div class="flex items-center space-x-1.5">
             ${waButton}
-            <span class="text-[11px] font-mono text-slate-500 truncate max-w-[120px]">${escapeHtml(deb.telp || '-')}</span>
+            <span class="text-[11px] font-mono text-slate-500 truncate max-w-[120px]">${escapeHtml(formatPhoneDisplay(deb.telp))}</span>
           </div>
           <button class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-mandiri-blue hover:text-white text-slate-700 font-bold text-xs transition flex items-center space-x-1">
             <span>Rincian & Riwayat</span>
@@ -4989,13 +5063,13 @@ function openModalDetailBooking(id) {
 
   // Quick action bar contacts
   const telpText = document.getElementById('modalBookingTelpText');
-  if (telpText) telpText.textContent = deb.telp || '-';
+  if (telpText) telpText.textContent = formatPhoneDisplay(deb.telp);
 
   const telpClean = (deb.telp || '').replace(/[^0-9]/g, '');
   const btnWa = document.getElementById('btnBookingWa');
   if (btnWa) {
     if (telpClean && telpClean.length >= 8) {
-      const waNumber = telpClean.startsWith('0') ? '62' + telpClean.slice(1) : telpClean;
+      const waNumber = cleanPhone(deb.telp);
       btnWa.href = `https://wa.me/${waNumber}?text=Halo%20Bapak%2FIbu%20${encodeURIComponent(deb.nama)}%2C%20kami%20dari%20Bank%20Mandiri...`;
       btnWa.classList.remove('hidden');
     } else {
@@ -5214,7 +5288,7 @@ function copyBookingDetails() {
   text += `Nama Nasabah   : ${deb.nama}\n`;
   text += `CIF            : ${deb.cif || '-'}\n`;
   text += `No. KTP        : ${deb.ktp || '-'}\n`;
-  text += `No. Telepon    : ${deb.telp || '-'}\n`;
+  text += `No. Telepon    : ${formatPhoneDisplay(deb.telp)}\n`;
   text += `Ibu Kandung    : ${deb.ibuKandung || '-'}\n`;
   text += `Nama Pasangan  : ${deb.namaPasangan || '-'}\n`;
   text += `Jenis Usaha    : ${deb.usaha || '-'}\n`;

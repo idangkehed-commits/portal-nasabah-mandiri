@@ -199,7 +199,7 @@
       <a href="/" class="text-white hover:text-amber-300 transition-colors p-2 rounded-lg hover:bg-white/10" title="Kembali ke Portal">
         <i class="fa-solid fa-arrow-left text-lg"></i>
       </a>
-      <img src="/mandiri_logo.png" alt="Mandiri Logo" class="h-8 brightness-0 invert">
+      <img src="/mandiri_logo.png" alt="Mandiri Logo" class="h-8 bg-white rounded px-2 py-1">
       <div>
         <h1 class="text-sm font-bold leading-tight flex items-center gap-2">
           Perlengkapan Surat Akad Kredit (PK)
@@ -574,7 +574,7 @@
               </div>
               <div>
                 <label class="block text-[10px] text-slate-500 font-semibold">b. Biaya Admin (Rp):</label>
-                <input type="text" id="fee_admin" class="fee-input w-full p-1.5 border border-slate-300 rounded" value="1">
+                <input type="text" id="fee_admin" class="fee-input w-full p-1.5 border border-slate-300 rounded" value="0">
               </div>
             </div>
             <div class="grid grid-cols-2 gap-2">
@@ -590,7 +590,7 @@
             <div class="grid grid-cols-2 gap-2">
               <div>
                 <label class="block text-[10px] text-slate-500 font-semibold">e. Asuransi Jiwa (Rp):</label>
-                <input type="text" id="fee_asuransiJiwa" class="fee-input w-full p-1.5 border border-slate-300 rounded" value="312.900">
+                <input type="text" id="fee_asuransiJiwa" class="fee-input w-full p-1.5 border border-slate-300 rounded" value="0">
               </div>
               <div>
                 <label class="block text-[10px] text-slate-500 font-semibold">f. Asuransi Kerugian (Rp):</label>
@@ -600,7 +600,7 @@
             <div class="grid grid-cols-2 gap-2">
               <div>
                 <label class="block text-[10px] text-slate-500 font-semibold">g. Asuransi Sijitu (Rp):</label>
-                <input type="text" id="fee_asuransiSijitu" class="fee-input w-full p-1.5 border border-slate-300 rounded" value="600.000">
+                <input type="text" id="fee_asuransiSijitu" class="fee-input w-full p-1.5 border border-slate-300 rounded" value="0">
               </div>
               <div>
                 <label class="block text-[10px] text-slate-500 font-semibold">h. Biaya AXA (Rp):</label>
@@ -614,7 +614,7 @@
               </div>
               <div>
                 <label class="block text-[10px] text-blue-900 font-bold">TOTAL BIAYA (Rp):</label>
-                <input type="text" id="fee_total" class="w-full p-1.5 border border-blue-400 bg-blue-50 font-extrabold rounded text-blue-900" readonly value="912.901">
+                <input type="text" id="fee_total" class="w-full p-1.5 border border-blue-400 bg-blue-50 font-extrabold rounded text-blue-900" readonly value="0">
               </div>
             </div>
           </div>
@@ -647,7 +647,7 @@
             </div>
             <div>
               <label class="block text-[10px] text-slate-500 font-semibold">Surat Kuasa Pimpinan Bank:</label>
-              <textarea id="bnk_skPimpinan" rows="2" class="w-full p-1.5 border border-slate-300 rounded text-xs">Surat Kuasa dari Tuan Nixon LP Napitupulu selaku Group Head Micro Network Develompment Group No.MRB.MND/SK.2650/2011 tanggal 2 Agustus 2011</textarea>
+              <textarea id="bnk_skPimpinan" rows="2" class="w-full p-1.5 border border-slate-300 rounded text-xs">Surat Kuasa dari Tuan Nixon LP Napitupulu selaku Group Head Micro Network Development Group No.MRB.MND/SK.2650/2011 tanggal 2 Agustus 2011</textarea>
             </div>
           </div>
         </details>
@@ -1040,8 +1040,32 @@
         renderPreview();
       };
 
+      // Validasi field wajib sebelum cetak/unduh
+      function validateAkadFields() {
+        const required = [
+          ['deb_nama', 'Nama debitur'],
+          ['fac_noPk', 'Nomor PK'],
+          ['fac_tglPk', 'Tanggal PK'],
+          ['fac_limit', 'Limit kredit']
+        ];
+        for (const [id, label] of required) {
+          const el = document.getElementById(id);
+          if (!el || !el.value.trim() || el.value.trim() === '0') {
+            alert('Lengkapi dulu: ' + label + ' masih kosong.');
+            if (el) {
+              const det = el.closest('details');
+              if (det) det.open = true;
+              el.focus();
+            }
+            return false;
+          }
+        }
+        return true;
+      }
+
       // Print Active Single Doc
       btnPrintActive.onclick = () => {
+        if (!validateAkadFields()) return;
         viewMode = 'single';
         updateCounterUI();
         renderPreview();
@@ -1050,6 +1074,7 @@
 
       // Print Selected Docs
       btnPrintSelected.onclick = () => {
+        if (!validateAkadFields()) return;
         const selected = getSelectedDocIds();
         if (selected.length === 0) {
           alert('Silakan centang minimal 1 surat yang ingin dicetak.');
@@ -1063,6 +1088,7 @@
 
       // Download PDF of Selected Docs
       btnDownloadPdf.onclick = async () => {
+        if (!validateAkadFields()) return;
         const selected = getSelectedDocIds();
         if (selected.length === 0) {
           alert('Silakan centang minimal 1 surat yang ingin diunduh sebagai PDF.');

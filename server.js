@@ -141,7 +141,10 @@ const server = http.createServer((req, res) => {
 });
 
 function authorizePage(content) {
-  return content.toString('utf8').replace('<head>', '<head><script>window.__PORTAL_SERVER_AUTHENTICATED__=true;</script>').replace('</body>', '<form method="post" action="/__access/logout" style="position:fixed;bottom:12px;right:12px;z-index:45"><button style="border:1px solid #cbd5e1;border-radius:8px;padding:8px 12px;background:white;color:#12375b">Keluar akses online</button></form></body>');
+  const logout = '<form id="portalLogoutForm" method="post" action="/__access/logout"><button style="border:1px solid #cbd5e1;border-radius:6px;padding:8px 12px;background:white;color:#12375b;cursor:pointer">Keluar akses online</button></form>'
+    + '<style>@media print{#portalLogoutForm{display:none!important}}</style>'
+    + '<script>(function(){var f=document.getElementById("portalLogoutForm");var slot=document.querySelector("[data-logout-slot]");if(slot){slot.appendChild(f);}else{f.style.cssText="display:flex;justify-content:flex-end;padding:10px 16px;background:#eef3f7;border-bottom:1px solid #dce3e9";document.body.prepend(f);}})();</script>';
+  return content.toString('utf8').replace('<head>', '<head><script>window.__PORTAL_SERVER_AUTHENTICATED__=true;</script>').replace('</body>', logout + '</body>');
 }
 
 function getLocalIPs() {

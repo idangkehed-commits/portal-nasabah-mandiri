@@ -49,3 +49,56 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid #77a
 @media(max-width:767px){body>nav>div>div{gap:20px!important}body>nav button{min-height:48px;padding:14px 0 11px!important}#viewPipelineTab>section:first-child{padding-top:16px}#viewPipelineTab>section:first-child .grid>div{padding:14px 12px!important}#viewPipelineTab>section:nth-child(2)>div{padding:18px!important}#viewPipelineTab h2{font-size:18px!important}#viewPipelineTab>section:first-child p[id]{font-size:22px!important}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 }
+
+/* Sidebar shell (9 Des 2026): navigasi kiri persisten, putih + biru Mandiri.
+   Alasan: menu selalu terlihat tanpa makan ruang vertikal konten. */
+@media screen {
+.portal-sidebar{position:fixed;inset:0 auto 0 0;width:260px;background:#fff;border-right:1px solid var(--portal-line);display:flex;flex-direction:column;z-index:45;overflow-y:auto}
+.portal-brand{display:flex;align-items:center;gap:12px;padding:18px 18px 12px}
+.portal-brand-logo{background:#fff;border:1px solid var(--portal-line);border-radius:8px;padding:6px 8px;line-height:0}
+.portal-brand-logo img{width:92px;height:auto;display:block}
+.portal-brand-text h1{font-size:16px;font-weight:700;color:#003d79;letter-spacing:-.2px;line-height:1.25}
+.portal-brand-text p{font-size:11px;color:var(--portal-muted);margin-top:1px}
+.portal-sidebar-close{display:none;margin-left:auto;background:none;border:0;color:#003d79;font-size:18px;padding:8px;cursor:pointer}
+.portal-access{display:flex;align-items:center;gap:7px;margin:0 18px 14px;padding:7px 10px;background:#eef3f7;border:1px solid var(--portal-line);border-radius:6px;font-size:11px;font-weight:600;color:#003d79}
+.portal-nav{display:flex;flex-direction:column;gap:2px;padding:0 12px}
+.portal-nav-group{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8496a8;margin:16px 8px 6px}
+.portal-nav-group:first-child{margin-top:2px}
+.sidebar-link{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px;border:0;border-radius:6px;background:transparent;color:#33475c;font-size:13px;font-weight:500;cursor:pointer;text-decoration:none}
+.sidebar-link i{width:16px;text-align:center;color:#5b7a99;font-size:13px;flex-shrink:0}
+.sidebar-link:hover{background:#eef3f7;color:#003d79}
+.sidebar-link.is-active{background:#003d79;color:#fff;font-weight:600}
+.sidebar-link.is-active i{color:#fff}
+.sidebar-badge{margin-left:auto;background:#edf1f4;color:#4c6072;border-radius:4px;padding:1px 7px;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
+.sidebar-link.is-active .sidebar-badge{background:rgba(255,255,255,.18);color:#fff}
+.portal-sidebar-foot{margin-top:auto;padding:16px 12px 18px;border-top:1px solid var(--portal-line);display:flex;flex-direction:column;gap:8px}
+#portalAdminSlot section{padding:0!important;background:transparent!important;font-size:12px!important;display:flex!important;flex-direction:column;align-items:stretch!important;gap:8px!important}
+#portalAdminSlot button{width:100%;cursor:pointer;font-size:12px}
+#portalAdminSlot button:disabled{opacity:.45;cursor:not-allowed}
+#sharedStatus{color:var(--portal-muted);font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+#portalLogoutSlot form{margin:0}
+#portalLogoutSlot button{width:100%;border:1px solid #cbd5e1;border-radius:6px;padding:9px 12px;background:#fff;color:#12375b;font-size:12px;font-weight:600;cursor:pointer}
+#portalLogoutSlot button:hover{background:#f1f5f9}
+.portal-main{margin-left:260px;min-height:100vh;display:flex;flex-direction:column}
+.portal-topbar{display:none}
+.portal-sidebar-overlay{position:fixed;inset:0;background:rgba(15,35,55,.45);z-index:44}
+button:disabled{cursor:not-allowed}
+@media(max-width:1023px){
+.portal-sidebar{transform:translateX(-100%);transition:transform .2s ease;box-shadow:0 0 40px rgba(0,30,60,.18)}
+body.sidebar-open .portal-sidebar{transform:none}
+.portal-sidebar-close{display:block}
+.portal-main{margin-left:0}
+.portal-topbar{display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:40;background:#003d79;color:#fff;padding:10px 14px}
+.portal-topbar-btn{background:transparent;border:0;color:#fff;font-size:18px;padding:8px;cursor:pointer;min-width:44px;min-height:44px}
+.portal-topbar-title{font-size:15px;font-weight:700}
+}
+@media(prefers-reduced-motion:reduce){.portal-sidebar{transition:none}}
+}
+@media print{.portal-sidebar,.portal-topbar,.portal-sidebar-overlay{display:none!important}.portal-main{margin-left:0}}
+@media screen{
+.portal-brand-logo img{width:72px}
+.portal-brand-text h1{font-size:15px;white-space:nowrap}
+.portal-sidebar #btnOpenCetakAdvisModal{background:transparent!important;color:#33475c!important}
+.portal-sidebar #btnOpenCetakAdvisModal:hover{background:#eef3f7!important;color:#003d79!important}
+}
+@media screen{.portal-main .hidden{display:none!important}}
