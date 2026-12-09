@@ -17,3 +17,5 @@ services:
         sync: false
       - key: PORTAL_ADMIN_PASSWORD
         sync: false
+      - key: IMPORT_TOKEN
+        sync: false

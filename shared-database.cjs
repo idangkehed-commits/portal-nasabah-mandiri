@@ -23,6 +23,30 @@ module.exports=function sharedDatabase(env=process.env,injectedPool){
  return function api(req,res){
   if(ksmApi(req,res))return true;
   const route=(req.url||'').split('?')[0];if(!route.startsWith('/api/portal/'))return false;
+  if(req.method==='POST'&&route==='/api/portal/import/tagihan'){
+   const expected=typeof env.IMPORT_TOKEN==='string'?env.IMPORT_TOKEN:'';
+   const given=(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
+   const digest=v=>crypto.createHash('sha256').update(v).digest();
+   if(!expected||!given||!crypto.timingSafeEqual(digest(given),digest(expected))){json(res,401,{error:'Token impor tidak valid.'});return true;}
+   if(!(req.headers['content-type']||'').startsWith('application/json')){json(res,403,{error:'Permintaan ditolak.'});return true;}
+   let body='',oversize=false;
+   req.on('data',chunk=>{if(oversize)return;body+=chunk;if(Buffer.byteLength(body)>25*1024*1024){oversize=true;json(res,413,{error:'Berkas melebihi 25 MB.'});}});
+   req.on('end',async()=>{if(oversize)return;let tagihan;try{const parsed=JSON.parse(body);tagihan=parsed.tagihan;
+     if(!Array.isArray(tagihan)||!tagihan.length||tagihan.length>100000||tagihan.some(r=>!r||typeof r!=='object'||Array.isArray(r)||typeof r.nama!=='string'||!r.nama||typeof r.id!=='string'||!r.id))throw Error('invalid');
+    }catch{json(res,400,{error:'Data tagihan tidak valid.'});return;}
+    let client;try{
+     client=await(await db()).connect();await client.query('BEGIN');await client.query('SELECT pg_advisory_xact_lock(66712345)');
+     const prior=await client.query('SELECT version,payload FROM portal_snapshots ORDER BY version DESC LIMIT 1');
+     if(!prior.rows.length){await client.query('ROLLBACK');json(res,409,{error:'Belum ada data portal. Impor pertama lewat portal dulu.'});return;}
+     const before=Array.isArray(prior.rows[0].payload.tagihan)?prior.rows[0].payload.tagihan.length:0;
+     if(before>0&&(tagihan.length<before*0.5||tagihan.length>before*2)){await client.query('ROLLBACK');json(res,422,{error:'Jumlah rekening berubah terlalu drastis ('+before+' -> '+tagihan.length+'). Impor ditolak.'});return;}
+     const data=validate({format:'portal-nasabah-backup-v1',pipeline:prior.rows[0].payload.pipeline,tagihan,booking:prior.rows[0].payload.booking});
+     const result=await client.query('INSERT INTO portal_snapshots(payload) VALUES($1::jsonb) RETURNING version,created_at',[JSON.stringify(data)]);
+     await client.query('DELETE FROM portal_snapshots WHERE version NOT IN (SELECT version FROM portal_snapshots ORDER BY version DESC LIMIT 5)');await client.query('COMMIT');
+     json(res,200,{version:String(result.rows[0].version),updatedAt:result.rows[0].created_at,tagihanBefore:before,tagihanAfter:tagihan.length});
+    }catch{if(client)try{await client.query('ROLLBACK');}catch{}json(res,503,{error:'Database belum tersedia. Periksa konfigurasi server.'});}finally{client?.release();}
+   });return true;
+  }
   if(!req.securityVerified){json(res,401,{error:'Silakan login.'});return true;}
   const role=req.portalRole||'viewer';
   if(req.method==='GET'&&route==='/api/portal/session'){json(res,200,{role,build:buildId});return true;}
