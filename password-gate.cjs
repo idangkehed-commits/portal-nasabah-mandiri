@@ -5,14 +5,14 @@ module.exports=function createPasswordGate(env=process.env){
   const password=typeof env.ACCESS_PASSWORD==='string'?env.ACCESS_PASSWORD:'';
   const enabled=cloud||Boolean(password);
   const sessions=new Map(),attempts=new Map();
-  const viewerTtl=30*60*1000,adminCookieAge=400*24*60*60,cookieName='portal_session';
+  const cookieAge=400*24*60*60,cookieName='portal_session';
   const maxAttempts=3,lockMs=15*60*1000;
   const digest=v=>crypto.createHash('sha256').update(v).digest('hex');
   const passwordHash=password?crypto.createHash('sha256').update(password).digest():null;
   function reply(res,status,text){res.writeHead(status,{'Content-Type':'text/plain; charset=utf-8'});res.end(text);return true;}
-  function page(res,status=200,message='',admin=false){
+  function page(res,status=200,message=''){
     res.writeHead(status,{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"});
-    res.end(`<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Portal Nasabah</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f2f5f7;font:14px system-ui,-apple-system,Segoe UI,sans-serif;color:#18334d;padding:24px}main{background:white;border:1px solid #dce3e9;border-top:4px solid #173650;border-radius:8px;padding:36px;max-width:420px;width:100%}h1{font-size:24px;font-weight:600;letter-spacing:-.5px;margin:0 0 8px}label{display:block;font-size:13px;font-weight:500;margin-top:20px}input:focus{outline:3px solid #e1ebf3;border-color:#527b9b}button{cursor:pointer;min-height:46px;margin-top:14px}button:hover{background:#224b6c}button:focus-visible{outline:3px solid #77a2c5;outline-offset:3px}p{line-height:1.5;color:#64748b}input{width:100%;padding:14px;border:1px solid #cbd5e1;border-radius:8px;font-size:16px;margin:12px 0}button{width:100%;padding:13px;border:0;border-radius:8px;background:#12375b;color:white;font-weight:bold}.error{color:#b91c1c}</style></head><body><main><div style="font-size:11px;letter-spacing:1.5px;color:#718292;margin-bottom:24px">MIKRO MANDIRI</div><h1>Portal Nasabah</h1><p style="margin:0 0 24px">Masuk untuk mengakses layanan dan data nasabah.</p>${message?'<p class="error" role="alert">'+message+'</p>':''}<form method="post" action="${admin?'/__access/admin':'/__access/login'}"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required autofocus><button type="submit">Buka portal</button></form></main></body></html>`);return true;
+    res.end(`<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Portal Nasabah</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f2f5f7;font:14px system-ui,-apple-system,Segoe UI,sans-serif;color:#18334d;padding:24px}main{background:white;border:1px solid #dce3e9;border-top:4px solid #173650;border-radius:8px;padding:36px;max-width:420px;width:100%}h1{font-size:24px;font-weight:600;letter-spacing:-.5px;margin:0 0 8px}label{display:block;font-size:13px;font-weight:500;margin-top:20px}input:focus{outline:3px solid #e1ebf3;border-color:#527b9b}button{cursor:pointer;min-height:46px;margin-top:14px}button:hover{background:#224b6c}button:focus-visible{outline:3px solid #77a2c5;outline-offset:3px}p{line-height:1.5;color:#64748b}input{width:100%;padding:14px;border:1px solid #cbd5e1;border-radius:8px;font-size:16px;margin:12px 0}button{width:100%;padding:13px;border:0;border-radius:8px;background:#12375b;color:white;font-weight:bold}.error{color:#b91c1c}</style></head><body><main><div style="font-size:11px;letter-spacing:1.5px;color:#718292;margin-bottom:24px">MIKRO MANDIRI</div><h1>Portal Nasabah</h1><p style="margin:0 0 24px">Masuk untuk mengakses layanan dan data nasabah.</p>${message?'<p class="error" role="alert">'+message+'</p>':''}<form method="post" action="/__access/login"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required autofocus><button type="submit">Buka portal</button></form></main></body></html>`);return true;
   }
   const cookie=(req,value,age)=>`${cookieName}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${cloud||req.socket.encrypted?'; Secure':''}`;
   function sameOrigin(req){try{return new URL(req.headers.origin||'').host===req.headers.host;}catch{return false;}}
@@ -41,8 +41,7 @@ module.exports=function createPasswordGate(env=process.env){
       if(req.method!=='POST'||!sameOrigin(req))return reply(res,403,'Permintaan ditolak.');
       sessions.delete(sessionKey);res.writeHead(303,{'Location':'/','Set-Cookie':cookie(req,'',0)});res.end();return true;
     }
-    if((route==='/__access/login'||route==='/__access/admin')&&req.method==='POST'){
-      const admin=route==='/__access/admin';
+    if(route==='/__access/login'&&req.method==='POST'){
       if(!sameOrigin(req)||!(req.headers['content-type']||'').startsWith('application/x-www-form-urlencoded'))return reply(res,403,'Permintaan ditolak.');
       // Use the socket identity, not caller-supplied forwarding headers.
       const ip=req.socket.remoteAddress||'unknown',state=attempts.get(ip);
@@ -61,17 +60,17 @@ module.exports=function createPasswordGate(env=process.env){
           const next={count,until:Date.now()+lockMs};
           attempts.set(ip,next);
           if(count>=maxAttempts)return locked(res,next);
-          page(res,401,'Password salah. Sisa percobaan: '+(maxAttempts-count)+'.',admin);return;
+          page(res,401,'Password salah. Sisa percobaan: '+(maxAttempts-count)+'.');return;
         }
         if(sessions.size>=1000)return reply(res,503,'Terlalu banyak sesi. Coba lagi nanti.');
-        attempts.delete(ip);const next=crypto.randomBytes(32).toString('hex');sessions.set(digest(next),{until:admin?Infinity:Date.now()+viewerTtl,role:admin?'admin':'viewer'});
-        res.writeHead(303,{'Location':'/','Set-Cookie':cookie(req,next,admin?adminCookieAge:viewerTtl/1000)});res.end();
+        attempts.delete(ip);const next=crypto.randomBytes(32).toString('hex');sessions.set(digest(next),{until:Infinity,role:'admin'});
+        res.writeHead(303,{'Location':'/','Set-Cookie':cookie(req,next,cookieAge)});res.end();
       });return true;
     }
-    if(route==='/__access/admin'&&req.method==='GET')return page(res,200,'',true);
+    if(route==='/__access/admin'){res.writeHead(303,{Location:'/'});res.end();return true;}
     if(sessionKey&&sessions.get(sessionKey)?.until>now){req.securityVerified=true;req.portalRole=sessions.get(sessionKey).role;req.securityUser=req.portalRole;return false;}
     if(route==='/'&&req.method==='GET')return page(res);
-    if((req.method==='GET'||req.method==='HEAD')&&(req.headers.accept||'').includes('text/html'))return page(res,200,'',route==='/__access/admin');
+    if((req.method==='GET'||req.method==='HEAD')&&(req.headers.accept||'').includes('text/html'))return page(res);
     return reply(res,401,'Silakan masuk melalui halaman utama.');
   };
 };

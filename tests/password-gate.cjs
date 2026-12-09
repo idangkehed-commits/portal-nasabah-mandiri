@@ -32,8 +32,9 @@ async function serve(gate){
     assert(first.text.includes('autocomplete="current-password"'));
     assert(!first.text.includes('name="code"'));assert(!first.text.includes('one-time-code'));
     assert(!first.text.includes('Minta persetujuan'));
+    assert(first.text.includes('action="/__access/login"'));
     const adminPage=await call('/__access/admin');
-    assert(adminPage.text.includes('name="password"'));assert(adminPage.text.includes('action="/__access/admin"'));
+    assert.equal(adminPage.status,303);assert.equal(adminPage.location,'/');
     for(const path of ['/__access/request','/__access/approvals']){const r=await call(path);assert.equal(r.status,303);assert.equal(r.location,'/');}
     for(const path of ['/__access/requests/start','/__access/requests/status','/__access/push/test','/__access/microsoft/login'])assert.equal((await call(path,{method:'POST'})).status,410);
     const worker=await call('/__access/owner-sw.js');assert.equal(worker.status,200);
@@ -46,23 +47,17 @@ async function serve(gate){
     assert.equal(wrong1.status,401);assert(wrong1.text.includes('Sisa percobaan: 2'));
     const wrong2=await call('/__access/login',{method:'POST',form:{password:'salah-lagi'}});
     assert.equal(wrong2.status,401);assert(wrong2.text.includes('Sisa percobaan: 1'));
-    const viewer=await call('/__access/login',{method:'POST',form:{password}});
-    assert.equal(viewer.status,303);assert.match(viewer.cookie,/portal_session=/);assert.match(viewer.cookie,/Max-Age=1800/);
-    const viewerCookie=viewer.cookie.split(';')[0];
-    assert.equal((await call('/',{cookie:viewerCookie})).text,'viewer');
-    // Admin dengan password yang sama, cookie panjang.
-    const admin=await call('/__access/admin',{method:'POST',form:{password}});
-    assert.equal(admin.status,303);assert.match(admin.cookie,/Max-Age=34560000/);
-    const adminCookie=admin.cookie.split(';')[0];
-    assert.equal((await call('/',{cookie:adminCookie})).text,'admin');
-    // Viewer kedaluwarsa 30 menit, admin tetap.
+    const login=await call('/__access/login',{method:'POST',form:{password}});
+    assert.equal(login.status,303);assert.match(login.cookie,/portal_session=/);assert.match(login.cookie,/Max-Age=34560000/);
+    const sessionCookie=login.cookie.split(';')[0];
+    assert.equal((await call('/',{cookie:sessionCookie})).text,'admin');
+    // Sesi tidak kedaluwarsa 30 menit.
     const realNow=Date.now;try{Date.now=()=>realNow()+31*60000;
-      assert((await call('/',{cookie:viewerCookie})).text.includes('name="password"'));
-      assert.equal((await call('/',{cookie:adminCookie})).text,'admin');
+      assert.equal((await call('/',{cookie:sessionCookie})).text,'admin');
     }finally{Date.now=realNow;}
-    // Logout admin.
-    assert.equal((await call('/__access/logout',{method:'POST',cookie:adminCookie})).status,303);
-    assert((await call('/',{cookie:adminCookie})).text.includes('name="password"'));
+    // Logout.
+    assert.equal((await call('/__access/logout',{method:'POST',cookie:sessionCookie})).status,303);
+    assert((await call('/',{cookie:sessionCookie})).text.includes('name="password"'));
     // Salah 3x -> terkunci 429 + Retry-After, password benar pun ditolak selama kunci.
     assert.equal((await call('/__access/login',{method:'POST',form:{password:'x1'}})).status,401);
     assert.equal((await call('/__access/login',{method:'POST',form:{password:'x2'}})).status,401);
@@ -73,6 +68,6 @@ async function serve(gate){
     try{Date.now=()=>realNow()+16*60000;
       assert.equal((await call('/__access/login',{method:'POST',form:{password}})).status,303);
     }finally{Date.now=realNow;}
-    console.log('PASS: password login viewer+admin, salah ditolak + sisa percobaan, 3x salah terkunci 15 menit, cloud tanpa env 503, lokal tanpa env nonaktif, CSRF, logout, 30-minute viewer expiry, disabled approvals/push and worker retirement');
+    console.log('PASS: satu login password, /__access/admin redirect ke /, salah ditolak + sisa percobaan, 3x salah terkunci 15 menit, cloud tanpa env 503, lokal tanpa env nonaktif, CSRF, logout, sesi panjang, disabled approvals/push and worker retirement');
   }finally{server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
