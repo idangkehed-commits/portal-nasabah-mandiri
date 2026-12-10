@@ -2371,7 +2371,7 @@ function updateTagihanUI() {
       const matchRek = String(item.rekening || '').toLowerCase().includes(q);
       const matchCif = String(item.cif || '').toLowerCase().includes(q);
       const matchPetugas = String(item.petugas || '').toLowerCase().includes(q);
-      const matchAgf = String(item.rekAgf || '').toLowerCase().includes(q);
+      const matchAgf = String(item.rekAgf || '').toLowerCase().includes(q) || String(item.rekTab || '').toLowerCase().includes(q);
       if (!matchName && !matchRek && !matchCif && !matchPetugas && !matchAgf) {
         return false;
       }
@@ -3428,6 +3428,7 @@ function exportTagihanExcel() {
       'TUNGGAKAN LAIN': item.tunggakanLain ?? '',
       'TOTAL KEWAJIBAN': item.totalKewajiban,
       'REK AGF': item.rekAgf,
+      'REK TABUNGAN': item.rekTab || '',
       'SALDO AGF': item.saldoAgf,
       'KECUKUPAN SALDO': item.saldoCukup ? 'CUKUP' : 'KURANG',
       'KEKURANGAN SALDO': item.kurangSaldo,
