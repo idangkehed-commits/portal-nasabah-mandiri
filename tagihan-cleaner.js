@@ -168,17 +168,16 @@
     const rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
     const prolog='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
     const xmlText=value=>escape(String(value).replace(/_x[0-9a-f]{4}_/gi,s=>'_x005F_'+s.slice(1)).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,c=>'_x'+c.charCodeAt(0).toString(16).padStart(4,'0')+'_')).replace(/\n/g,'&#10;').replace(/\r/g,'&#13;').replace(/\t/g,'&#9;');
-    const dictionaries=headers.map(()=>({keys:new Map(),items:[],types:new Set()}));
-    const addItem=(c,type,value)=>{const d=dictionaries[c],key=JSON.stringify([type,value]);if(!d.keys.has(key)){d.keys.set(key,d.items.length);d.items.push(type==='m'?'<m/>':'<'+type+' v="'+xmlText(value)+'"/>');d.types.add(type);}return d.keys.get(key);};
+    const dictionaries=headers.map(()=>({keys:new Map(),items:[],types:new Set(),values:[]}));
+    const addItem=(c,type,value)=>{const d=dictionaries[c],key=JSON.stringify([type,value]);if(!d.keys.has(key)){d.keys.set(key,d.items.length);d.items.push(type==='m'?'<m/>':'<'+type+' v="'+xmlText(value)+'"/>');d.types.add(type);d.values.push([type,value]);}return d.keys.get(key);};
     const typed=value=>value==null?['m','']:typeof value==='number'?['n',value]:typeof value==='boolean'?['b',value?1:0]:['s',String(value)];
     const summary=result.pivotSummary;
-    for(const value of summary.kol)addItem(8,...typed(value));
-    const sheet=result.workbook.Sheets.ALL,records=[];
+    const sheet=result.workbook.Sheets.ALL,typedRows=[];
     for(let r=3;r<result.count+3;r++){
-      const indices=[];
+      const typedRow=[];
       for(let c=0;c<headers.length;c++){
         const cell=sheet[XLSX.utils.encode_cell({r,c})];let type='m',value='';
-        if(cell?.v!=null){
+        if(cell?.v!=null&&cell.v!==''){
           if(cell.t==='b'){type='b';value=cell.v?1:0;}
           else if(typeof cell.v==='number'){
             if(!Number.isFinite(cell.v))throw Error('Ada angka tidak valid pada data Pivot.');
@@ -187,16 +186,46 @@
             else{type='n';value=cell.v;}
           }else{type='s';value=String(cell.v);}
         }
-        indices.push('<x v="'+addItem(c,type,value)+'"/>');
+        typedRow.push([type,value]);
       }
-      records.push('<r>'+indices.join('')+'</r>');
+      typedRows.push(typedRow);
     }
+    // Seperti pivot buatan Excel: sharedItems hanya dienumerasi untuk field
+    // sumbu/filter (CAB/PETUGAS/PROD/KOL) dan field berisi teks/tanggal/
+    // bool/error. Field numerik murni (boleh + blank) di luar sumbu tidak
+    // dienumerasi: sharedItems hanya flag + min/max, nilainya inline
+    // (<n>/<m/>) di pivotCacheRecords. Enumerasi semua field membuat Excel
+    // me-repair file (10 Des 2026).
+    const axisCols=new Set([0,2,4,8]);
+    const enumerated=headers.map((_,c)=>axisCols.has(c)||typedRows.some(row=>['s','d','b','e'].includes(row[c][0])));
+    for(const value of summary.kol)addItem(8,...typed(value));
+    const records=typedRows.map(typedRow=>'<r>'+typedRow.map(([type,value],c)=>{
+      const index=addItem(c,type,value);
+      if(enumerated[c])return '<x v="'+index+'"/>';
+      return type==='m'?'<m/>':'<n v="'+xmlText(value)+'"/>';
+    }).join('')+'</r>');
     const fields=headers.map((name,c)=>{
       const d=dictionaries[c],has=t=>d.types.has(t)?1:0;
       const fmt=['tglcair','posisi'].includes(normalize(name))?14:[7,13,14,16].includes(c)?43:0;
-      return '<cacheField name="'+xmlText(name)+'" numFmtId="'+fmt+'"><sharedItems count="'+d.items.length+'" containsBlank="'+has('m')+'" containsString="'+has('s')+'" containsNumber="'+has('n')+'" containsDate="'+has('d')+'" containsNonDate="'+(d.types.has('d')&&d.types.size===1?0:1)+'" containsMixedTypes="'+(d.types.size>1?1:0)+'" containsSemiMixedTypes="'+has('s')+'">'+d.items.join('')+'</sharedItems></cacheField>';
+      // Flag sharedItems konsisten dengan isi seperti Excel (MS-OI29500
+      // 18.10.1.90): blank bukan tipe untuk containsMixedTypes (bool/error
+      // dihitung teks), tanggal murni containsNonDate=0, dan
+      // containsSemiMixedTypes=1 bila ada teks/blank/bool/error.
+      const folded=new Set([...d.types].map(t=>['b','e'].includes(t)?'s':t));folded.delete('m');
+      const nums=d.values.filter(([t])=>t==='n').map(([,v])=>v);
+      const dates=d.values.filter(([t])=>t==='d').map(([,v])=>v);
+      let extra='';
+      if(nums.length&&!dates.length)extra=' containsInteger="'+(nums.every(v=>Number.isInteger(v))?1:0)+'" minValue="'+Math.min(...nums)+'" maxValue="'+Math.max(...nums)+'"';
+      else if(dates.length&&!nums.length)extra=' minDate="'+dates.reduce((a,b)=>a<b?a:b)+'" maxDate="'+dates.reduce((a,b)=>a>b?a:b)+'"';
+      if(d.values.some(([t,v])=>t==='s'&&String(v).length>255))extra+=' longText="1"';
+      const flags='containsBlank="'+has('m')+'" containsString="'+(d.types.has('s')||d.types.has('b')||d.types.has('e')?1:0)+'" containsNumber="'+has('n')+'" containsDate="'+has('d')+'" containsNonDate="'+([...folded].some(t=>t!=='d')?1:0)+'" containsMixedTypes="'+(folded.size>1?1:0)+'" containsSemiMixedTypes="'+(['s','m','b','e'].some(t=>d.types.has(t))?1:0)+'"'+extra;
+      const shared=enumerated[c]?'<sharedItems count="'+d.items.length+'" '+flags+'>'+d.items.join('')+'</sharedItems>':'<sharedItems '+flags+'/>';
+      return '<cacheField name="'+xmlText(name)+'" numFmtId="'+fmt+'">'+shared+'</cacheField>';
     }).join('');
-    zip.file('xl/pivotCache/pivotCacheDefinition1.xml',prolog+'<pivotCacheDefinition xmlns="'+ns+'" xmlns:r="'+rel+'" r:id="rIdRecords" recordCount="'+result.count+'" saveData="1" invalid="0" refreshOnLoad="0" enableRefresh="1" createdVersion="6" refreshedVersion="6" minRefreshableVersion="3" missingItemsLimit="0"><cacheSource type="worksheet"><worksheetSource name="Table1"/></cacheSource><cacheFields count="'+headers.length+'">'+fields+'</cacheFields></pivotCacheDefinition>');
+    // worksheetSource sumber range eksplisit sheet+ref; bentuk name="Table1"
+    // maupun campuran name+sheet membuat Excel me-repair file ini.
+    const sourceRef='A3:'+XLSX.utils.encode_col(headers.length-1)+(result.count+3);
+    zip.file('xl/pivotCache/pivotCacheDefinition1.xml',prolog+'<pivotCacheDefinition xmlns="'+ns+'" xmlns:r="'+rel+'" r:id="rIdRecords" recordCount="'+result.count+'" saveData="1" invalid="0" refreshOnLoad="0" enableRefresh="1" createdVersion="6" refreshedVersion="6" minRefreshableVersion="3" missingItemsLimit="0"><cacheSource type="worksheet"><worksheetSource ref="'+sourceRef+'" sheet="ALL"/></cacheSource><cacheFields count="'+headers.length+'">'+fields+'</cacheFields></pivotCacheDefinition>');
     zip.file('xl/pivotCache/pivotCacheRecords1.xml',prolog+'<pivotCacheRecords xmlns="'+ns+'" count="'+result.count+'">'+records.join('')+'</pivotCacheRecords>');
     const relationship=(id,type,target)=>'<Relationship Id="'+id+'" Type="'+rel+'/'+type+'" Target="'+target+'"/>';
     const relationships=body=>prolog+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+body+'</Relationships>';
@@ -204,16 +233,16 @@
     const indexFor=(c,v)=>dictionaries[c].keys.get(JSON.stringify(typed(v)));
     const itemXml=indices=>'<items count="'+indices.length+'">'+indices.map(x=>'<item x="'+x+'"/>').join('')+'</items>';
     const pivotFields=headers.map((_,c)=>{
-      if(c===2)return '<pivotField axis="axisRow" showAll="0" defaultSubtotal="0" compact="0" outline="0">'+itemXml(summary.staff.map(g=>indexFor(c,g.value)))+'</pivotField>';
-      if(c===8)return '<pivotField axis="axisCol" showAll="1" defaultSubtotal="0" compact="0" outline="0">'+itemXml(summary.kol.map(v=>indexFor(c,v)))+'</pivotField>';
-      if(c===0||c===4)return '<pivotField axis="axisPage" showAll="0" defaultSubtotal="0" compact="0" outline="0">'+itemXml(Array.from({length:dictionaries[c].items.length},(_,i)=>i))+'</pivotField>';
+      if(c===2)return '<pivotField axis="axisRow" showAll="0" defaultSubtotal="0" sortType="manual" compact="0" outline="0" includeNewItemsInFilter="1">'+itemXml(summary.staff.map(g=>indexFor(c,g.value)))+'</pivotField>';
+      if(c===8)return '<pivotField axis="axisCol" showAll="1" defaultSubtotal="0" sortType="manual" compact="0" outline="0" includeNewItemsInFilter="1">'+itemXml(summary.kol.map(v=>indexFor(c,v)))+'</pivotField>';
+      if(c===0||c===4)return '<pivotField axis="axisPage" showAll="0" defaultSubtotal="0" compact="0" outline="0" includeNewItemsInFilter="1">'+itemXml(Array.from({length:dictionaries[c].items.length},(_,i)=>i))+'</pivotField>';
       return '<pivotField showAll="0" compact="0" outline="0"'+([6,7].includes(c)?' dataField="1"':'')+'/>';
     }).join('');
     const rowItems=[];
     summary.staff.forEach((_,staff)=>{for(let i=0;i<4;i++)rowItems.push('<i i="'+i+'"><x v="'+staff+'"/><x v="'+i+'"/></i>');});
     for(let i=0;i<4;i++)rowItems.push('<i t="grand" i="'+i+'"><x/><x v="'+i+'"/></i>');
     const colItems=summary.kol.map((_,i)=>'<i><x v="'+i+'"/></i>').join('')+'<i t="grand"><x/></i>';
-    const pivotXml=prolog+'<pivotTableDefinition xmlns="'+ns+'" name="PivotTable1" cacheId="0" dataCaption="Data" dataOnRows="1" dataPosition="1" pageWrap="0" pageOverThenDown="0" gridDropZones="1" showDropZones="1" compact="0" compactData="0" outline="0" outlineData="0" showHeaders="1" showMultipleLabel="0" rowGrandTotals="1" colGrandTotals="1" disableFieldList="0" enableDrill="1" createdVersion="6" updatedVersion="6" minRefreshableVersion="3"><location ref="A4:'+XLSX.utils.encode_col(summary.lastColumn)+(summary.lastRow)+'" firstHeaderRow="1" firstDataRow="2" firstDataCol="2" rowPageCount="2" colPageCount="1"/><pivotFields count="'+headers.length+'">'+pivotFields+'</pivotFields><rowFields count="2"><field x="2"/><field x="-2"/></rowFields><rowItems count="'+rowItems.length+'">'+rowItems.join('')+'</rowItems><colFields count="1"><field x="8"/></colFields><colItems count="'+(summary.kol.length+1)+'">'+colItems+'</colItems><pageFields count="2"><pageField fld="0"/><pageField fld="4"/></pageFields><dataFields count="4"><dataField name=".limit" fld="6" subtotal="sum" numFmtId="0"/><dataField name=".bade" fld="7" subtotal="sum" numFmtId="4"/><dataField name=".jumlahrek" fld="7" subtotal="count" numFmtId="1"/><dataField name=".%kol" fld="7" subtotal="sum" showDataAs="percentOfRow" numFmtId="10"/></dataFields><pivotTableStyleInfo name="" showRowHeaders="0" showColHeaders="0" showRowStripes="0" showColStripes="0" showLastColumn="0"/></pivotTableDefinition>';
+    const pivotXml=prolog+'<pivotTableDefinition xmlns="'+ns+'" name="PivotTable1" cacheId="0" dataCaption="Data" dataOnRows="1" dataPosition="1" pageWrap="0" pageOverThenDown="0" gridDropZones="1" showDropZones="1" compact="0" compactData="0" outline="0" outlineData="0" showHeaders="1" showMultipleLabel="0" rowGrandTotals="1" colGrandTotals="1" disableFieldList="0" enableDrill="1" createdVersion="6" updatedVersion="6" minRefreshableVersion="3"><location ref="A4:'+XLSX.utils.encode_col(summary.lastColumn)+(summary.lastRow)+'" firstHeaderRow="1" firstDataRow="2" firstDataCol="2" rowPageCount="2" colPageCount="1"/><pivotFields count="'+headers.length+'">'+pivotFields+'</pivotFields><rowFields count="2"><field x="2"/><field x="-2"/></rowFields><rowItems count="'+rowItems.length+'">'+rowItems.join('')+'</rowItems><colFields count="1"><field x="8"/></colFields><colItems count="'+(summary.kol.length+1)+'">'+colItems+'</colItems><pageFields count="2"><pageField fld="0" hier="-1"/><pageField fld="4" hier="-1"/></pageFields><dataFields count="4"><dataField name=".limit" fld="6" subtotal="sum" baseField="0" baseItem="0" numFmtId="0"/><dataField name=".bade" fld="7" subtotal="sum" baseField="0" baseItem="0" numFmtId="4"/><dataField name=".jumlahrek" fld="7" subtotal="count" baseField="0" baseItem="0" numFmtId="1"/><dataField name=".%kol" fld="7" subtotal="sum" showDataAs="percentOfRow" baseField="0" baseItem="0" numFmtId="10"/></dataFields><pivotTableStyleInfo name="" showRowHeaders="0" showColHeaders="0" showRowStripes="0" showColStripes="0" showLastColumn="0"/></pivotTableDefinition>';
     zip.file('xl/pivotTables/pivotTable1.xml',pivotXml);
     zip.file('xl/pivotTables/_rels/pivotTable1.xml.rels',relationships(relationship('rIdCache','pivotCacheDefinition','../pivotCache/pivotCacheDefinition1.xml')));
     const pivotSheet=await zip.file('xl/worksheets/sheet2.xml').async('string');

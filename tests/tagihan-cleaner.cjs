@@ -66,17 +66,30 @@ async function checkTable(){
   assert.ok(pivot.includes('compact="0"'));
   assert.ok(pivot.includes('dataOnRows="1"'));
   assert.ok(pivot.includes('<rowFields count="2"><field x="2"/><field x="-2"/></rowFields>'));
-  assert.ok(pivot.includes('<pageFields count="2"><pageField fld="0"/><pageField fld="4"/></pageFields>'));
+  assert.ok(pivot.includes('<pageFields count="2"><pageField fld="0" hier="-1"/><pageField fld="4" hier="-1"/></pageFields>'));
   assert.ok(pivot.includes('<colFields count="1"><field x="8"/></colFields>'));
-  assert.ok(pivot.includes('name=".jumlahrek" fld="7" subtotal="count"'));
-  assert.ok(pivot.includes('name=".%kol" fld="7" subtotal="sum" showDataAs="percentOfRow"'));
+  assert.ok(pivot.includes('axis="axisRow" showAll="0" defaultSubtotal="0" sortType="manual"'));
+  assert.ok(pivot.includes('axis="axisCol" showAll="1" defaultSubtotal="0" sortType="manual"'));
+  assert.equal((pivot.match(/includeNewItemsInFilter="1"/g)||[]).length,4);
+  assert.ok(pivot.includes('name=".jumlahrek" fld="7" subtotal="count" baseField="0" baseItem="0"'));
+  assert.ok(pivot.includes('name=".%kol" fld="7" subtotal="sum" showDataAs="percentOfRow" baseField="0" baseItem="0"'));
+  assert.equal((pivot.match(/baseField="0" baseItem="0"/g)||[]).length,4);
   assert.equal((pivot.match(/<pivotField /g)||[]).length,17);
   const cache=await zip.file('xl/pivotCache/pivotCacheDefinition1.xml').async('string');
   assert.ok(cache.includes('recordCount="5"'));
-  assert.ok(cache.includes('<worksheetSource name="Table1"/>'));
+  assert.ok(cache.includes('<worksheetSource ref="A3:Q8" sheet="ALL"/>'));
+  assert.equal(cache.includes('worksheetSource name='),false);
   assert.equal((cache.match(/<cacheField /g)||[]).length,17);
+  // Field numerik murni di luar sumbu (LIMIT) tidak dienumerasi seperti
+  // pivot Excel: sharedItems self-closing dengan flag + min/max saja.
+  assert.ok(/<cacheField name="LIMIT" numFmtId="0"><sharedItems [^>]*containsSemiMixedTypes="0"[^>]*minValue="100" maxValue="100"\/><\/cacheField>/.test(cache));
+  // Field teks (NASABAH) tetap dienumerasi dan semi-mixed.
+  assert.ok(/<cacheField name="NASABAH" numFmtId="0"><sharedItems count="\d+" [^>]*containsSemiMixedTypes="1"/.test(cache));
   const records=await zip.file('xl/pivotCache/pivotCacheRecords1.xml').async('string');
   assert.equal((records.match(/<r>/g)||[]).length,5);
+  // Nilai numerik non-sumbu ditulis inline, bukan indeks sharedItems.
+  assert.ok(records.includes('<n v="100"/>'));
+  assert.ok(records.includes('<n v="98.1234"/>'));
   assert.equal(JSON.stringify(XLSX.utils.sheet_to_json(restored.Sheets.ALL,{header:1,defval:null})),JSON.stringify(values));
   console.log('Tagihan cleaner: raw values, sorting, hidden columns, native blue table and classic Pivot/cache export passed.');
 }
