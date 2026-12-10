@@ -73,7 +73,7 @@ async function checkTable(){
   assert.equal((pivot.match(/<pivotField /g)||[]).length,17);
   const cache=await zip.file('xl/pivotCache/pivotCacheDefinition1.xml').async('string');
   assert.ok(cache.includes('recordCount="5"'));
-  assert.ok(cache.includes('<worksheetSource name="Table1" sheet="ALL"/>'));
+  assert.ok(cache.includes('<worksheetSource name="Table1"/>'));
   assert.equal((cache.match(/<cacheField /g)||[]).length,17);
   const records=await zip.file('xl/pivotCache/pivotCacheRecords1.xml').async('string');
   assert.equal((records.match(/<r>/g)||[]).length,5);
