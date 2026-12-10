@@ -23,8 +23,8 @@ module.exports=function sharedDatabase(env=process.env,injectedPool){
  return function api(req,res){
   if(ksmApi(req,res))return true;
   const route=(req.url||'').split('?')[0];if(!route.startsWith('/api/portal/'))return false;
-  if(req.method==='POST'&&(route==='/api/portal/import/tagihan'||route==='/api/portal/import/pipeline')){
-   const importKey=route.endsWith('/pipeline')?'pipeline':'tagihan';
+  if(req.method==='POST'&&(route==='/api/portal/import/tagihan'||route==='/api/portal/import/pipeline'||route==='/api/portal/import/booking')){
+   const importKey=route.endsWith('/pipeline')?'pipeline':route.endsWith('/booking')?'booking':'tagihan';
    const expected=typeof env.IMPORT_TOKEN==='string'?env.IMPORT_TOKEN:'';
    const given=(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
    const digest=v=>crypto.createHash('sha256').update(v).digest();
