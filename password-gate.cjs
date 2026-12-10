@@ -25,7 +25,7 @@ module.exports=function createPasswordGate(env=process.env){
     if(!enabled)return false;
     res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');res.setHeader('X-Frame-Options','DENY');
     const route=(req.url||'/').split('?')[0];
-    if(['/health','/ping','/api/portal/import/tagihan'].includes(route))return false;
+    if(['/health','/ping','/api/portal/import/tagihan','/api/portal/import/pipeline'].includes(route))return false;
     if(!passwordHash)return reply(res,503,'Akses portal belum tersedia.');
     const now=Date.now();for(const[k,v]of sessions)if(v.until<=now)sessions.delete(k);for(const[k,v]of attempts)if(v.until<=now)attempts.delete(k);
     const token=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1)||'';
