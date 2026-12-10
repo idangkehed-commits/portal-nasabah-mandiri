@@ -66,6 +66,7 @@
       const kol = String(get('KOL_IS','KOL')).trim().replace(/\.0$/, '') || '1';
       items.push({
         id: 'tagihan-' + rekening, rekening, nama, cif: identifier(get('CIF')),
+        hp: identifier(get('HP','NO HP','NO. HP','TELEPON','NO TELEPON','NO. TELEPON','TELP')),
         cabang: String(get('KOCAB','CABANG')).trim(), unit: String(get('MBU')).trim(),
         petugas: String(get('NAMA_MKS','PETUGAS')).trim(), produk: String(get('PRODUK','PROD')).trim() || 'KUR',
         limit: million('LIMIT','LIMIT PLAFON','LIMIT (JUTA)'), bakiDebet: million('BADE','BAKI DEBET','BAKI DEBET (JUTA)'),

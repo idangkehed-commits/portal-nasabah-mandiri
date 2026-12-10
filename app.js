@@ -2372,7 +2372,9 @@ function updateTagihanUI() {
       const matchCif = String(item.cif || '').toLowerCase().includes(q);
       const matchPetugas = String(item.petugas || '').toLowerCase().includes(q);
       const matchAgf = String(item.rekAgf || '').toLowerCase().includes(q) || String(item.rekTab || '').toLowerCase().includes(q);
-      if (!matchName && !matchRek && !matchCif && !matchPetugas && !matchAgf) {
+      const qDigits = q.replace(/\D/g, '');
+      const matchHp = qDigits.length >= 3 && String(item.hp || '').replace(/\D/g, '').includes(qDigits);
+      if (!matchName && !matchRek && !matchCif && !matchPetugas && !matchAgf && !matchHp) {
         return false;
       }
     }
@@ -2805,6 +2807,7 @@ function renderTagihanTable(items, start) {
         <td class="p-3 text-slate-400 font-mono text-[11px]">${start + idx + 1}</td>
         <td class="p-3">
           <div class="font-bold text-slate-800 leading-tight">${escapeHtml(item.nama)}</div>
+          ${item.hp ? `<div class="text-[11px] text-slate-500 font-mono mt-0.5">HP: ${escapeHtml(formatPhoneDisplay(item.hp))}</div>` : ''}
           <div class="text-[11px] text-slate-500 mt-1">${escapeHtml(tagihanCabangLabel(item))}</div>
           <div class="text-[11px] text-slate-500 font-mono flex items-center space-x-1 mt-0.5">
             <span>Rek: ${escapeHtml(item.rekening)}</span>
@@ -2925,6 +2928,8 @@ function openDetailTagihan(id) {
   if (elNama) elNama.textContent = item.nama;
   const elRek = document.getElementById('modalDetailTagihanRekening');
   if (elRek) elRek.textContent = `No. Rek: ${item.rekening} | CIF: ${item.cif}`;
+  const elHp = document.getElementById('modalDetailTagihanHp');
+  if (elHp) elHp.textContent = item.hp ? formatPhoneDisplay(item.hp) : '-';
 
   // Kol & JT Banner
   const kolBadge = document.getElementById('modalDetailTagihanKolBadge');
@@ -3413,6 +3418,7 @@ function exportTagihanExcel() {
       'PRODUK': item.produk,
       'NO REKENING': item.rekening,
       'NAMA NASABAH': item.nama,
+      'NO HP': formatPhoneExport(item.hp),
       'LIMIT PLAFON': item.limit,
       'BAKI DEBET': item.bakiDebet,
       'KOL': item.kol,
